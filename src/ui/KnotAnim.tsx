@@ -140,7 +140,7 @@ export function KnotAnim(p: KnotAnimProps) {
     </g>
   );
   return (
-    <svg viewBox="0 0 300 300" className="knot-anim" role="img" aria-label={p.labels.base} dir="ltr">
+    <svg viewBox="0 0 300 300" className="knot-anim" role="img" aria-label={p.labels.base} style={{ direction: 'ltr' }}>
       <defs>
         <pattern id="twist" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
           <rect width="8" height="8" fill="none" />

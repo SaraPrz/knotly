@@ -2,12 +2,14 @@
 
 Offline-first PWA: import an image → convert to a Flat Alpha pattern → edit → customise the bracelet → get the thread list, printable PDF and a knot-by-knot weaving assistant. English + Persian (فارسی, RTL).
 
-## Run it right now (no build needed)
+## Run locally
 
-The `dist/` folder is a ready-built app. Serve it over HTTP (service workers do not run from `file://`):
+Build the app, then serve `dist/` over HTTP (service workers do not run from `file://`):
 
 ```bash
 cd knotly
+npm ci
+npm run build
 node scripts/serve.mjs dist 5173      # or: npx serve dist   /   python3 -m http.server -d dist 5173
 ```
 
@@ -16,9 +18,9 @@ Open http://localhost:5173. On Android, deploy `dist/` to any HTTPS static host 
 ## Build from source
 
 ```bash
-npm install
+npm ci
 npm test          # engine tests (node:test), validates >10,000 knots across modes
-npm run typecheck # strict type check of src/core
+npm run typecheck # strict type check of src/core and the full app
 npm run build     # -> dist/ (bundle, index.html, versioned sw.js precache)
 npm run serve
 ```

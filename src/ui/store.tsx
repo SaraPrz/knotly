@@ -95,7 +95,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [toastMsg, setToast] = useState<string | null>(null);
   const draft = useRef<any>({});
-  const tt = useRef<any>();
+  const tt = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     (async () => {

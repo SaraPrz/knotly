@@ -40,7 +40,7 @@ export function Header({ title, back, right, sub }: { title: string; back?: stri
   );
 }
 
-export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void; label?: string }) {
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: NoInfer<T>; l: string }[]; onChange: (v: T) => void; label?: string }) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
@@ -179,7 +179,7 @@ export function Empty({ icon, title, children }: { icon: string; title: string; 
 }
 
 export function useLongPress(cb: () => void, ms = 500) {
-  const tm = useRef<any>();
+  const tm = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   return {
     onPointerDown: () => { tm.current = setTimeout(cb, ms); },
     onPointerUp: () => clearTimeout(tm.current),

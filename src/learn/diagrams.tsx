@@ -8,7 +8,7 @@ import { IconBtn, Seg } from '../ui/components';
 const C = { a: '#e8673c', b: '#2f7fc1', c: '#f6d13a', d: '#3f8f45', base: '#e8d3b0', dark: '#5a3a28', cream: '#f3ead8' };
 
 const Svg = ({ children, h = 220, label }: { children: React.ReactNode; h?: number; label: string }) => (
-  <svg viewBox={`0 0 320 ${h}`} className="diagram" role="img" aria-label={label} dir="ltr">
+  <svg viewBox={`0 0 320 ${h}`} className="diagram" role="img" aria-label={label} style={{ direction: 'ltr' }}>
     {children}
   </svg>
 );
