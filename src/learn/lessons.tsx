@@ -1,0 +1,207 @@
+// Learning centre content (English + Persian). Physical directions are always the weaver's own.
+type L = { en: string; fa: string };
+export interface Lesson {
+  id: string;
+  group: 'basics' | 'knots' | 'styles' | 'alpha' | 'finish';
+  title: L;
+  intro: L;
+  steps: { text: L; diagram?: string }[];
+  practice?: string[]; // library ids
+}
+
+export const GROUPS: Record<Lesson['group'], L> = {
+  basics: { en: 'Getting started', fa: 'شروع کار' },
+  knots: { en: 'The four knots', fa: 'چهار گره اصلی' },
+  styles: { en: 'Bracelet styles', fa: 'سبک‌های دستبند' },
+  alpha: { en: 'Alpha techniques', fa: 'تکنیک‌های آلفا' },
+  finish: { en: 'Finishing & fixing', fa: 'تمام کردن و رفع اشکال' },
+};
+
+export const LESSONS: Lesson[] = [
+  {
+    id: 'materials', group: 'basics',
+    title: { en: 'Threads & materials', fa: 'نخ‌ها و وسایل' },
+    intro: { en: 'Friendship bracelets are usually knotted with 6-strand cotton embroidery floss. All strings in one bracelet should be the same type so the knots are the same size.', fa: 'دستبند دوستی معمولاً با نخ گلدوزی پنبه‌ای ۶ لا بافته می‌شود. همه نخ‌های یک دستبند باید از یک نوع باشند تا گره‌ها هم‌اندازه شوند.' },
+    steps: [
+      { diagram: 'threads', text: { en: 'Embroidery floss (6 strands twisted loosely) gives the classic look. Use all 6 strands together — don\'t separate them.', fa: 'نخ گلدوزی (۶ رشته که شل به هم پیچیده‌اند) ظاهر کلاسیک را می‌دهد. هر ۶ رشته را با هم استفاده کنید و از هم جدا نکنید.' } },
+      { text: { en: 'Perle cotton or thicker craft cotton makes bigger, chunkier knots. Choose "thick" in the bracelet settings so lengths and sizes are estimated correctly.', fa: 'نخ پرله یا نخ‌های کاموایی ضخیم‌تر گره‌های بزرگ‌تری می‌سازند. در تنظیمات دستبند «ضخیم» را انتخاب کنید تا طول و اندازه درست تخمین زده شود.' } },
+      { text: { en: 'You also need: scissors, a tape measure, and something to hold the work — masking tape on a table, a clipboard, or a safety pin into a cushion.', fa: 'همچنین لازم دارید: قیچی، متر، و چیزی برای ثابت نگه داشتن کار — چسب کاغذی روی میز، تخته‌شاسی یا سنجاق قفلی روی بالش.' } },
+      { text: { en: 'A blunt tapestry needle or pin is handy to undo knots (see "Common mistakes").', fa: 'یک سوزن ته‌گرد یا سنجاق برای باز کردن گره‌ها بسیار کمک می‌کند (بخش «اشتباهات رایج» را ببینید).' } },
+    ],
+  },
+  {
+    id: 'prep', group: 'basics',
+    title: { en: 'Preparing the threads', fa: 'آماده کردن نخ‌ها' },
+    intro: { en: 'Knotly calculates every length for you in the project\'s Materials list. Cut a little extra if unsure — running out mid-row is the most annoying mistake.', fa: 'Knotly همه طول‌ها را در فهرست «مواد لازم» پروژه حساب می‌کند. اگر مطمئن نیستید کمی بیشتر ببرید — تمام شدن نخ وسط ردیف آزاردهنده‌ترین اشتباه است.' },
+    steps: [
+      { diagram: 'prep', text: { en: 'Cut the base strings and the leading (working) strings to the lengths in the Materials list. Leading strings are much longer because they make every knot.', fa: 'نخ‌های پایه و نخ‌های گره‌زن را به طولی که در فهرست مواد آمده ببرید. نخ‌های گره‌زن خیلی بلندترند چون همه گره‌ها را آن‌ها می‌زنند.' } },
+      { text: { en: 'Line up the ends and tie one overhand knot about 8–15 cm from the top (the closure allowance). For a loop closure, braid that part first, fold it and tie.', fa: 'سر نخ‌ها را مرتب کنید و حدود ۸ تا ۱۵ سانتی‌متر پایین‌تر از سر نخ‌ها یک گره ساده بزنید (اضافه برای بستن). برای بستن حلقه‌ای، اول این قسمت را ببافید، تا کنید و گره بزنید.' } },
+      { text: { en: 'Tape or pin the knot so the strings hang towards you. Spread the base strings side by side in order: base string 1 is the leftmost.', fa: 'گره را با چسب یا سنجاق ثابت کنید تا نخ‌ها به سمت شما آویزان باشند. نخ‌های پایه را به ترتیب کنار هم پهن کنید: نخ پایه ۱ چپ‌ترین نخ است.' } },
+      { text: { en: 'Wind long leading strings into small bobbins or butterflies so they don\'t tangle.', fa: 'نخ‌های گره‌زن بلند را دور یک قرقره کوچک یا به شکل پروانه جمع کنید تا گره نخورند.' } },
+    ],
+  },
+  {
+    id: 'forward', group: 'knots',
+    title: { en: 'Forward knot (F)', fa: 'گره رو به جلو (F)' },
+    intro: { en: 'The knotting string starts on the LEFT of the string it ties around, and ends on the RIGHT. It is made of two forward half-hitches.', fa: 'نخ گره‌زن از سمت چپِ نخی که دورش گره می‌زند شروع می‌کند و در سمت راست تمام می‌شود. این گره از دو نیم‌گره رو به جلو ساخته شده است.' },
+    steps: [
+      { diagram: 'F', text: { en: 'Hold the base string straight and taut. Cross the knotting string OVER it to the right so it looks like the number "4".', fa: 'نخ پایه را صاف و کشیده نگه دارید. نخ گره‌زن را از روی آن به سمت راست رد کنید تا شبیه عدد «۴» انگلیسی شود.' } },
+      { text: { en: 'Take the end UNDER the base string and up through the loop of the "4".', fa: 'سر نخ را از زیر نخ پایه رد کنید و از داخل حلقه «۴» بالا بیاورید.' } },
+      { text: { en: 'Pull up and to the right, keeping the base string tight, until the half-hitch slides to the top. Repeat once more — two half-hitches make one knot.', fa: 'نخ پایه را کشیده نگه دارید و نخ گره‌زن را به سمت بالا و راست بکشید تا نیم‌گره به بالا برسد. یک بار دیگر تکرار کنید — دو نیم‌گره یک گره کامل است.' } },
+      { text: { en: 'The knot shows the colour of the knotting string. That is how every alpha pixel gets its colour.', fa: 'رنگ گره همان رنگ نخ گره‌زن است. هر پیکسل آلفا دقیقاً این‌طوری رنگش را می‌گیرد.' } },
+    ],
+  },
+  {
+    id: 'backward', group: 'knots',
+    title: { en: 'Backward knot (B)', fa: 'گره رو به عقب (B)' },
+    intro: { en: 'The mirror image of the forward knot: the knotting string starts on the RIGHT and ends on the LEFT.', fa: 'تصویر آینه‌ای گره رو به جلو: نخ گره‌زن از سمت راست شروع می‌کند و در سمت چپ تمام می‌شود.' },
+    steps: [
+      { diagram: 'B', text: { en: 'Cross the knotting string OVER the base string to the left, making a mirrored "4".', fa: 'نخ گره‌زن را از روی نخ پایه به سمت چپ رد کنید تا یک «۴» برعکس بسازد.' } },
+      { text: { en: 'Bring the end UNDER the base string and up through the loop. Pull up and to the LEFT. Repeat once.', fa: 'سر نخ را از زیر نخ پایه رد کنید و از داخل حلقه بالا بیاورید. به سمت بالا و چپ بکشید. یک بار دیگر تکرار کنید.' } },
+    ],
+  },
+  {
+    id: 'fb', group: 'knots',
+    title: { en: 'Forward-backward knot (FB)', fa: 'گره جلو-عقب (FB)' },
+    intro: { en: 'One forward half-hitch followed by one backward half-hitch. The knotting string starts on the LEFT and comes back to the LEFT.', fa: 'یک نیم‌گره رو به جلو و بعد یک نیم‌گره رو به عقب. نخ گره‌زن از سمت چپ شروع می‌کند و دوباره به سمت چپ برمی‌گردد.' },
+    steps: [
+      { diagram: 'FB', text: { en: 'Tie one forward half-hitch (over to the right, under, through the loop, pull up-right).', fa: 'یک نیم‌گره رو به جلو بزنید (از رو به راست، از زیر، از داخل حلقه، به بالا و راست بکشید).' } },
+      { text: { en: 'Then tie one backward half-hitch with the same string (over to the left, under, through, pull up-left).', fa: 'بعد با همان نخ یک نیم‌گره رو به عقب بزنید (از رو به چپ، از زیر، از داخل حلقه، به بالا و چپ بکشید).' } },
+      { text: { en: 'In Flat Alpha, FB is used on the rightmost base string so the right edge stays straight.', fa: 'در آلفای تخت، FB روی راست‌ترین نخ پایه زده می‌شود تا لبه راست صاف بماند.' } },
+    ],
+  },
+  {
+    id: 'bf', group: 'knots',
+    title: { en: 'Backward-forward knot (BF)', fa: 'گره عقب-جلو (BF)' },
+    intro: { en: 'One backward half-hitch followed by one forward half-hitch. The knotting string starts on the RIGHT and comes back to the RIGHT.', fa: 'یک نیم‌گره رو به عقب و بعد یک نیم‌گره رو به جلو. نخ گره‌زن از سمت راست شروع می‌کند و دوباره به سمت راست برمی‌گردد.' },
+    steps: [
+      { diagram: 'BF', text: { en: 'Backward half-hitch first, then a forward half-hitch.', fa: 'اول نیم‌گره رو به عقب، بعد نیم‌گره رو به جلو.' } },
+      { text: { en: 'In Flat Alpha, BF is used on the leftmost base string (base string 1).', fa: 'در آلفای تخت، BF روی چپ‌ترین نخ پایه (نخ پایه ۱) زده می‌شود.' } },
+    ],
+  },
+  {
+    id: 'candy', group: 'styles',
+    title: { en: 'Candy stripe bracelet', fa: 'دستبند راه‌راه مورب (Candy Stripe)' },
+    intro: { en: 'The classic first bracelet: diagonal stripes made only with forward knots. Great for practising even tension.', fa: 'دستبند کلاسیک اول: راه‌های مورب که فقط با گره رو به جلو ساخته می‌شوند. برای تمرین کشش یکنواخت عالی است.' },
+    steps: [
+      { diagram: 'candy', text: { en: 'Arrange 4–8 strings in colour order (e.g. A A B B C C D D, or one of each).', fa: '۴ تا ۸ نخ را به ترتیب رنگ بچینید (مثلاً A A B B C C D D یا از هر رنگ یکی).' } },
+      { text: { en: 'Take the leftmost string and tie a forward knot on each string to its right, one after another, until it reaches the right edge.', fa: 'چپ‌ترین نخ را بردارید و روی تک‌تک نخ‌های سمت راستش یکی‌یکی گره رو به جلو بزنید تا به لبه راست برسد.' } },
+      { text: { en: 'Repeat with the new leftmost string. The stripes appear diagonally.', fa: 'با نخ جدیدِ چپ‌ترین تکرار کنید. راه‌ها به صورت مورب ظاهر می‌شوند.' } },
+    ],
+  },
+  {
+    id: 'chevron', group: 'styles',
+    title: { en: 'Chevron bracelet', fa: 'دستبند هفتی (شورون)' },
+    intro: { en: 'A V-shaped pattern made from two mirrored halves that meet in the middle.', fa: 'نقش هفتی که از دو نیمه آینه‌ای ساخته می‌شود که وسط به هم می‌رسند.' },
+    steps: [
+      { diagram: 'chevron', text: { en: 'Arrange the strings symmetrically, e.g. A B C D D C B A.', fa: 'نخ‌ها را قرینه بچینید، مثلاً A B C D D C B A.' } },
+      { text: { en: 'Left half: the leftmost string ties forward knots towards the middle. Right half: the rightmost string ties backward knots towards the middle.', fa: 'نیمه چپ: چپ‌ترین نخ تا وسط گره رو به جلو می‌زند. نیمه راست: راست‌ترین نخ تا وسط گره رو به عقب می‌زند.' } },
+      { text: { en: 'Join the two strings in the middle with a forward knot (or a backward knot — keep it consistent). Repeat.', fa: 'دو نخ وسط را با یک گره رو به جلو به هم وصل کنید (یا رو به عقب — فقط همیشه یکسان باشد). تکرار کنید.' } },
+    ],
+  },
+  {
+    id: 'alpha', group: 'alpha',
+    title: { en: 'Alpha bracelets', fa: 'دستبندهای آلفا' },
+    intro: { en: 'Alpha bracelets work like pixel art. Base strings hang straight and never move. Leading strings travel across in rows and tie a knot on every base string. Each knot is one pixel.', fa: 'دستبندهای آلفا مثل پیکسل‌آرت هستند. نخ‌های پایه صاف آویزان‌اند و هیچ‌وقت جابه‌جا نمی‌شوند. نخ‌های گره‌زن ردیف‌به‌ردیف از عرض کار رد می‌شوند و روی هر نخ پایه یک گره می‌زنند. هر گره یک پیکسل است.' },
+    steps: [
+      { diagram: 'alpha', text: { en: 'Odd rows go LEFT → RIGHT with forward knots. Even rows come back RIGHT → LEFT with backward knots.', fa: 'ردیف‌های فرد از چپ به راست با گره رو به جلو. ردیف‌های زوج از راست به چپ با گره رو به عقب برمی‌گردند.' } },
+      { text: { en: 'The knot shows the colour of the string that ties it. To make a pixel a different colour, tie that knot with a leading string of that colour.', fa: 'گره رنگ نخی را نشان می‌دهد که آن را می‌زند. برای تغییر رنگ یک پیکسل، آن گره را با نخ گره‌زنِ همان رنگ بزنید.' } },
+      { text: { en: 'The base strings are hidden inside the knots, so choose their colour to match the background — that hides any gaps.', fa: 'نخ‌های پایه داخل گره‌ها پنهان می‌شوند؛ پس رنگشان را هم‌رنگ زمینه انتخاب کنید تا فاصله‌ها دیده نشوند.' } },
+      { text: { en: 'Knotly reads the grid for you: on the pattern, row 1 is at the top and base string 1 is on the left, exactly as you see the work.', fa: 'Knotly الگو را برای شما می‌خواند: در جدول، ردیف ۱ بالا و نخ پایه ۱ سمت چپ است؛ دقیقاً همان‌طور که کار را می‌بینید.' } },
+    ],
+    practice: ['practice-stripes'],
+  },
+  {
+    id: 'flatalpha', group: 'alpha',
+    title: { en: 'Flat Alpha technique', fa: 'تکنیک آلفای تخت (Flat Alpha)' },
+    intro: { en: 'Flat Alpha is the alpha method with straight-edge knots and careful colour switches, so the bracelet lies flat instead of curling. Knotly generates Flat Alpha patterns by default.', fa: 'آلفای تخت همان روش آلفا با گره‌های لبه صاف و تعویض رنگ دقیق است تا دستبند صاف بماند و جمع نشود. Knotly به‌طور پیش‌فرض الگوی آلفای تخت می‌سازد.' },
+    steps: [
+      { diagram: 'flat', text: { en: 'Inside the row nothing changes: F knots going right, B knots going left.', fa: 'داخل ردیف چیزی عوض نمی‌شود: گره F رو به راست و گره B رو به چپ.' } },
+      { text: { en: 'On the leftmost base string tie BF instead of F/B. On the rightmost base string tie FB instead of F/B.', fa: 'روی چپ‌ترین نخ پایه به جای F/B گره BF بزنید. روی راست‌ترین نخ پایه به جای F/B گره FB بزنید.' } },
+      { text: { en: 'Keep every knot snug and the base strings straight. Slide each knot up so the rows sit tightly together.', fa: 'همه گره‌ها را جمع‌وجور بزنید و نخ‌های پایه را صاف نگه دارید. هر گره را بالا بکشید تا ردیف‌ها به هم بچسبند.' } },
+    ],
+    practice: ['practice-stripes', 'practice-checker'],
+  },
+  {
+    id: 'straightedge', group: 'alpha',
+    title: { en: 'Straight-edge technique', fa: 'تکنیک لبه صاف' },
+    intro: { en: 'At each turn the leading string ties two edge knots in a row on the same edge base string: the last knot of one row and the first knot of the next.', fa: 'در هر برگشت، نخ گره‌زن دو گره لبه پشت سر هم روی همان نخ پایه لبه می‌زند: آخرین گره یک ردیف و اولین گره ردیف بعد.' },
+    steps: [
+      { diagram: 'edge', text: { en: 'Right edge: FB (end of the → row), then FB again (start of the ← row). Left edge: BF, then BF again.', fa: 'لبه راست: FB (پایان ردیف →)، بعد دوباره FB (شروع ردیف ←). لبه چپ: BF و بعد دوباره BF.' } },
+      { text: { en: 'FB and BF bring the leading string back to the side it came from, which is exactly where the next row needs it.', fa: 'گره‌های FB و BF نخ گره‌زن را به همان سمتی برمی‌گردانند که از آن آمده — دقیقاً جایی که ردیف بعد لازمش دارد.' } },
+      { text: { en: 'Don\'t skip the second edge knot — the rows will curve. The weaving assistant reminds you every time.', fa: 'دومین گره لبه را جا نیندازید؛ وگرنه ردیف‌ها کج می‌شوند. دستیار بافت هر بار یادآوری می‌کند.' } },
+    ],
+  },
+  {
+    id: 'newthread', group: 'alpha',
+    title: { en: 'Adding a new working thread', fa: 'اضافه کردن نخ گره‌زن جدید' },
+    intro: { en: 'A new colour can start at the top with the others, or be added right where it is first needed.', fa: 'رنگ جدید می‌تواند از همان بالا با بقیه شروع شود یا درست همان جایی که اولین بار لازم است اضافه شود.' },
+    steps: [
+      { diagram: 'newthread', text: { en: 'Place the new thread in the gap where the knot starts, leaving a 5–6 cm tail at the back, lying along the base string.', fa: 'نخ جدید را در فاصله‌ای که گره از آن شروع می‌شود بگذارید و ۵ تا ۶ سانتی‌متر دنباله پشت کار، در امتداد نخ پایه، باقی بگذارید.' } },
+      { text: { en: 'Tie the knot with it. The next knots cover the tail. Trim the tail at the end.', fa: 'گره را با آن بزنید. گره‌های بعدی دنباله را می‌پوشانند. در پایان دنباله را قیچی کنید.' } },
+    ],
+  },
+  {
+    id: 'switching', group: 'alpha',
+    title: { en: 'Switching colours', fa: 'تعویض رنگ' },
+    intro: { en: 'When the next pixel is a different colour, the other leading string ties that knot. All leading strings are always in the same gap, so the switch happens on the spot.', fa: 'وقتی پیکسل بعدی رنگ دیگری دارد، نخ گره‌زن دیگر آن گره را می‌زند. همه نخ‌های گره‌زن همیشه در یک فاصله هستند؛ پس تعویض همان‌جا انجام می‌شود.' },
+    steps: [
+      { diagram: 'switch', text: { en: 'Lay the old colour alongside the base string (it will be hidden inside the knot).', fa: 'رنگ قبلی را کنار نخ پایه بگذارید (داخل گره پنهان می‌شود).' } },
+      { text: { en: 'Pick the new colour out of the bundle and tie the knot around the base string and the old colour together.', fa: 'رنگ جدید را از دسته بیرون بکشید و گره را دور نخ پایه و رنگ قبلی با هم بزنید.' } },
+      { text: { en: 'Pull the old colour slightly so no loop peeks out between the knots.', fa: 'رنگ قبلی را کمی بکشید تا هیچ حلقه‌ای بین گره‌ها بیرون نزند.' } },
+    ],
+  },
+  {
+    id: 'carrying', group: 'alpha',
+    title: { en: 'Carrying inactive threads', fa: 'حمل نخ‌های غیرفعال' },
+    intro: { en: 'Leading strings that are not tying travel with the row. Knotly supports two methods; choose one in the project settings.', fa: 'نخ‌های گره‌زنی که گره نمی‌زنند همراه ردیف حرکت می‌کنند. Knotly دو روش را پشتیبانی می‌کند؛ در تنظیمات پروژه یکی را انتخاب کنید.' },
+    steps: [
+      { diagram: 'carry', text: { en: 'Inside (clean back): hold inactive strings against the base string so every knot encloses them. Neat back; knots are a bit thicker. Best with up to 3–4 colours.', fa: 'داخل گره (پشت تمیز): نخ‌های غیرفعال را کنار نخ پایه نگه دارید تا هر گره آن‌ها را بپوشاند. پشت کار مرتب است؛ گره‌ها کمی ضخیم‌تر می‌شوند. برای حداکثر ۳ تا ۴ رنگ بهترین است.' } },
+      { text: { en: 'Float behind: inactive strings hang at the back and are brought across the back when needed. Thinner, but long floats can snag. Knotly warns about long floats.', fa: 'شناور پشت کار: نخ‌های غیرفعال پشت کار آویزان می‌مانند و هر وقت لازم شد از پشت آورده می‌شوند. نازک‌تر است ولی نخ‌های شناور بلند ممکن است گیر کنند. Knotly درباره شناورهای بلند هشدار می‌دهد.' } },
+    ],
+  },
+  {
+    id: 'tension', group: 'finish',
+    title: { en: 'Correct knot tension', fa: 'کشش درست گره' },
+    intro: { en: 'Even tension is what makes a pattern look crisp.', fa: 'کشش یکنواخت همان چیزی است که نقش را واضح و تمیز نشان می‌دهد.' },
+    steps: [
+      { diagram: 'tension', text: { en: 'Keep the base string taut with one hand while you pull the knot up with the other.', fa: 'نخ پایه را با یک دست کشیده نگه دارید و با دست دیگر گره را بالا بکشید.' } },
+      { text: { en: 'Too loose: gaps and base strings showing. Too tight: the bracelet narrows and curls. Pull every knot the same amount.', fa: 'خیلی شل: فاصله و دیده شدن نخ پایه. خیلی سفت: دستبند باریک می‌شود و جمع می‌شود. همه گره‌ها را به یک اندازه بکشید.' } },
+      { text: { en: 'After 2 cm, measure your sample and use Calibrate so Knotly\'s size and thread estimates match your hands.', fa: 'بعد از ۲ سانتی‌متر نمونه‌تان را اندازه بگیرید و از «کالیبره کردن» استفاده کنید تا تخمین اندازه و نخ Knotly با دست شما هماهنگ شود.' } },
+    ],
+  },
+  {
+    id: 'finishing', group: 'finish',
+    title: { en: 'Finishing & adjustable closures', fa: 'تمام کردن و بستن قابل تنظیم' },
+    intro: { en: 'When the last row is done, tie an overhand knot close to the work so nothing unravels, then finish the ends.', fa: 'وقتی آخرین ردیف تمام شد، یک گره ساده نزدیک کار بزنید تا چیزی باز نشود، بعد سر نخ‌ها را تمام کنید.' },
+    steps: [
+      { diagram: 'closures', text: { en: 'Braids & tie: split the strings into two groups, braid each 6–8 cm, knot the ends. Tie both ends around your wrist.', fa: 'بافت و گره: نخ‌ها را دو دسته کنید، هر کدام را ۶ تا ۸ سانتی‌متر ببافید و سرش را گره بزنید. دو سر را دور مچ ببندید.' } },
+      { text: { en: 'Loop & braid: the loop made at the start; braid the end and pass it through the loop, then tie.', fa: 'حلقه و بافت: حلقه‌ای که اول کار ساختید؛ انتهای کار را ببافید، از حلقه رد کنید و گره بزنید.' } },
+      { text: { en: 'Sliding knot (adjustable): cross the two braided ends, take a separate 35 cm thread and tie 5–6 square knots around both ends. Trim. Pull the ends to adjust.', fa: 'گره کشویی (قابل تنظیم): دو سر بافته‌شده را روی هم بگذارید، یک نخ جدا ۳۵ سانتی‌متری بردارید و ۵ تا ۶ گره مربعی دور هر دو بزنید. اضافه را قیچی کنید. با کشیدن سرها اندازه را تنظیم کنید.' } },
+      { text: { en: 'Trim the tails of retired colours at the back, 3–4 mm from the knots. A drop of clear nail varnish stops fraying.', fa: 'دنباله رنگ‌های تمام‌شده را پشت کار با ۳ تا ۴ میلی‌متر فاصله از گره‌ها قیچی کنید. یک قطره لاک بی‌رنگ جلوی ریش‌ریش شدن را می‌گیرد.' } },
+    ],
+  },
+  {
+    id: 'mistakes', group: 'finish',
+    title: { en: 'Common mistakes & fixes', fa: 'اشتباهات رایج و رفع آن‌ها' },
+    intro: { en: 'Everyone makes knotting mistakes. Most are easy to fix if you catch them within a row or two.', fa: 'همه موقع گره‌زدن اشتباه می‌کنند. بیشتر اشتباه‌ها اگر تا یکی دو ردیف بعد پیدا شوند، راحت رفع می‌شوند.' },
+    steps: [
+      { diagram: 'mistakes', text: { en: 'Wrong colour or knot: push a pin into the loop of the last half-hitch, loosen it, and pull the knotting string back out. Undo one half-hitch at a time.', fa: 'رنگ یا گره اشتباه: سنجاق را داخل حلقه آخرین نیم‌گره کنید، شلش کنید و نخ گره‌زن را بیرون بکشید. هر بار فقط یک نیم‌گره را باز کنید.' } },
+      { text: { en: 'Knot slid onto the wrong string: this happens when the base string is not taut. The knot shows the base colour instead — undo and retie holding the base string tighter.', fa: 'گره روی نخ اشتباه سُر خورده: وقتی نخ پایه کشیده نباشد پیش می‌آید و گره رنگ نخ پایه را نشان می‌دهد — باز کنید و دوباره با کشیدن بیشتر نخ پایه بزنید.' } },
+      { text: { en: 'Curving rows: usually a missing second edge knot or uneven tension. Check the edge knots with the assistant\'s row view.', fa: 'ردیف‌های کج: معمولاً به خاطر جا افتادن دومین گره لبه یا کشش نایکنواخت است. گره‌های لبه را با نمای ردیف دستیار بررسی کنید.' } },
+      { text: { en: 'Running out of thread: tie a new thread on at the back with a small knot and hide both tails inside the next knots.', fa: 'تمام شدن نخ: نخ جدید را پشت کار با یک گره کوچک وصل کنید و هر دو دنباله را داخل گره‌های بعدی پنهان کنید.' } },
+    ],
+  },
+  {
+    id: 'practice', group: 'basics',
+    title: { en: 'Practice projects', fa: 'پروژه‌های تمرینی' },
+    intro: { en: 'Small projects that build skills one at a time, before you weave your own images.', fa: 'پروژه‌های کوچکی که مهارت‌ها را یکی‌یکی می‌سازند، قبل از اینکه تصویر خودتان را ببافید.' },
+    steps: [
+      { text: { en: '1. Colour blocks — only F/B rows and edge knots, one colour per row.', fa: '۱. بلوک‌های رنگی — فقط ردیف‌های F/B و گره‌های لبه، در هر ردیف یک رنگ.' } },
+      { text: { en: '2. Checkerboard — regular colour switches inside a row.', fa: '۲. شطرنجی — تعویض رنگ منظم داخل ردیف.' } },
+      { text: { en: '3. Mini hearts — your first real motif.', fa: '۳. قلب‌های کوچک — اولین نقش واقعی شما.' } },
+      { text: { en: '4. Zigzag — practise diagonal lines in alpha.', fa: '۴. زیگزاگ — تمرین خطوط مورب در آلفا.' } },
+    ],
+    practice: ['practice-stripes', 'practice-checker', 'mini-heart', 'zigzag'],
+  },
+];

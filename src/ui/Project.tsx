@@ -1,0 +1,248 @@
+import React, { useMemo, useState } from 'react';
+import { useStore, derive, go, newProject } from './store';
+import { Btn, Header, IconBtn, Seg, Slider, Stepper, Toggle, Sheet, Stat, Badge, BraceletPreview, CanvasView, ColorDot } from './components';
+import { Icon } from './icons';
+import type { BraceletSettings, Project } from '../core/types';
+import { fmtMinutes, calibrateFromSample } from '../core/calc';
+import { drawPatternGrid, patternPNG, buildPDF, exportProjectsJSON } from '../core/exports';
+import { rowSummary, letter } from '../core/instructions';
+import { downloadBlob, canvasToBlob } from '../core/render';
+import { colorName } from '../core/color';
+import { wovenLength } from '../core/compose';
+
+export function ProjectPage({ id }: { id: string }) {
+  const { projects, t } = useStore();
+  const p = projects.find((x) => x.id === id);
+  if (!p) return <div className="page"><Header title={t('notFound')} back="projects" /></div>;
+  return <ProjectInner key={id} proj={p} />;
+}
+
+function ProjectInner({ proj }: { proj: Project }) {
+  const { t, n, lang, settings, setSettings, saveProject, removeProject, toast } = useStore();
+  const d = useMemo(() => derive(proj, settings.calibration), [proj.motif, proj.bracelet, settings.calibration]);
+  const { plan, meas, comp } = d;
+  const [menu, setMenu] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);
+  const [rowsOpen, setRowsOpen] = useState(false);
+  const [busy, setBusy] = useState('');
+  const b = proj.bracelet;
+  const setB = (patch: Partial<BraceletSettings>) => saveProject({ ...proj, bracelet: { ...b, ...patch } });
+  const fname = (proj.name || 'knotly').replace(/[^\w؀-ۿ -]+/g, '').trim() || 'knotly';
+
+  const gridCanvas = useMemo(() => {
+    const cell = 18;
+    const c = document.createElement('canvas');
+    c.width = plan.cols * cell + 70;
+    c.height = Math.ceil(plan.rows * cell * d.aspect + 30);
+    const ctx = c.getContext('2d')!;
+    drawPatternGrid(ctx, comp.grid, plan, 56, 24, cell, d.aspect, 1, plan.rows, lang);
+    return c;
+  }, [plan, comp, d.aspect, lang]);
+
+  const pdfText = () => ({
+    title: proj.name,
+    subtitle: t('pdfSubtitle', { w: plan.cols, r: plan.rows }),
+    specs: [
+      [t('widthLabel'), `${n(meas.widthCm, 1)} ${t('cm')}`],
+      [t('lengthLabel'), `${n(meas.lengthCm, 1)} ${t('cm')}`],
+      [t('rowsLabel'), n(meas.rows)],
+      [t('knotsLabel'), n(meas.knots)],
+      [t('baseStrings'), n(meas.baseStrings)],
+      [t('difficulty'), t(meas.difficulty)],
+      [t('timeLabel'), `${fmtMinutes(meas.minutesLow, lang)} – ${fmtMinutes(meas.minutesHigh, lang)}`],
+      [t('technique'), `${b.straightEdges ? t('straightEdges') : t('normalEdges')} · ${b.carry === 'inside' ? t('carryInside') : t('carryFloat')}`],
+    ] as [string, string][],
+    threadsTitle: t('materials'),
+    threads: meas.threads.map((th) => [plan.palette[th.color], threadLabel(th), `${n(th.count)} × ${n(th.lengthCm)} ${t('cm')}`] as [string, string, string]),
+    gridTitle: t('patternGrid'),
+    rowsTitle: t('writtenRows'),
+    notes: [t('noteEstimates'), t('noteGrid'), t('noteEdges'), t('noteCarry')],
+    page: t('page'),
+  });
+  function threadLabel(th: (typeof meas.threads)[number]) {
+    const nm = colorName(plan.palette[th.color], lang);
+    if (th.role === 'base') return th.count === 1 ? t('slidingThread', { c: nm }) : t('baseThreads', { c: nm });
+    return t('leadingThread', { l: letter(th.color), c: nm, k: th.knots });
+  }
+
+  const exportPdf = async () => {
+    setBusy('pdf');
+    try {
+      const blob = await buildPDF(comp.grid, plan, d.aspect, lang, pdfText());
+      downloadBlob(blob, `${fname}.pdf`);
+    } catch (e) {
+      console.error(e);
+      toast(t('exportFailed'));
+    }
+    setBusy('');
+  };
+  const exportPatternPng = async () => downloadBlob(await canvasToBlob(patternPNG(comp.grid, plan, d.aspect, lang, proj.name)), `${fname}-pattern.png`);
+  const exportJson = () => downloadBlob(exportProjectsJSON([proj]), `${fname}.knotly.json`);
+
+  const started = proj.progress.knot > 0 || proj.status === 'weaving';
+  const pct = Math.round((proj.progress.done ? 1 : proj.progress.knot / plan.knots.length) * 100);
+  const target = wovenLength(b);
+
+  return (
+    <div className="page project">
+      <Header
+        title={proj.name}
+        sub={t(meas.difficulty) + ' · ' + t('nStrings', { n: plan.cols })}
+        back="projects"
+        right={
+          <>
+            <IconBtn icon="star" fill={proj.favorite} label={t('favorite')} active={proj.favorite} onClick={() => saveProject({ ...proj, favorite: !proj.favorite }, { thumb: false })} />
+            <IconBtn icon="more" label={t('more')} onClick={() => setMenu(true)} />
+          </>
+        }
+      />
+
+      <BraceletPreview grid={comp.grid} plan={plan} aspect={d.aspect} closure={b.closure} baseColor={plan.palette[plan.baseColor]} name={proj.name} />
+
+      <div className="cta-row">
+        <Btn kind="primary" icon="spool" block onClick={() => { if (proj.status === 'design') saveProject({ ...proj, status: 'weaving' }, { thumb: false }); go(`weave/${proj.id}`); }} data-testid="start-weaving">
+          {proj.progress.done ? t('reviewWeaving') : started ? t('continueWeaving', { p: pct }) : t('startWeaving')}
+        </Btn>
+        <Btn icon="pencil" onClick={() => go(`edit/${proj.id}`)}>{t('editPattern')}</Btn>
+      </div>
+
+      {d.issues.length === 0 ? (
+        <div className="ok-line"><Icon name="check" size={18} /> {t('validated', { k: meas.knots, r: meas.rows })}</div>
+      ) : (
+        <div className="notice warn">{t('engineIssue')} ({d.issues[0].msg})</div>
+      )}
+      {comp.extended && <div className="notice"><Icon name="alert" /><p>{t('extendedNote', { r: comp.motifRows })}</p></div>}
+      {d.detail.level !== 'ok' && (
+        <div className={`notice ${d.detail.level === 'too-detailed' ? 'warn' : ''}`}><Icon name="alert" /><div><b>{d.detail.level === 'too-detailed' ? t('tooDetailed') : t('busyDesign')}</b><p>{t('detailSuggest', { a: plan.cols + 4, b: plan.cols + 8 })}</p></div></div>
+      )}
+
+      <section className="stats">
+        <Stat label={t('widthLabel')} value={`${n(meas.widthCm, 1)} ${t('cm')}`} hint={t('estimate')} />
+        <Stat label={t('lengthLabel')} value={`${n(meas.lengthCm, 1)} ${t('cm')}`} hint={t('targetX', { x: n(target, 1) })} />
+        <Stat label={t('rowsLabel')} value={n(meas.rows)} />
+        <Stat label={t('knotsLabel')} value={n(meas.knots)} />
+        <Stat label={t('colorChanges')} value={n(meas.colorChanges)} />
+        <Stat label={t('timeLabel')} value={`${fmtMinutes(meas.minutesLow, lang)}–${fmtMinutes(meas.minutesHigh, lang)}`} hint={t('estimate')} />
+        <Stat label={t('difficulty')} value={<Badge level={meas.difficulty} />} />
+        <Stat label={t('totalThread')} value={`${n(meas.totalThreadM, 1)} ${t('m')}`} hint={t('estimate')} />
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h3>{t('materials')}</h3>
+          <Btn small kind="ghost" icon="ruler" onClick={() => setCalOpen(true)}>{t('calibrate')}</Btn>
+        </div>
+        <ul className="thread-list">
+          {meas.threads.map((th, i) => (
+            <li key={i}>
+              <ColorDot hex={plan.palette[th.color]} letter={th.role === 'base' ? '|' : letter(th.color)} />
+              <span className="grow">{threadLabel(th)}</span>
+              <b dir="ltr">{n(th.count)} × {n(th.lengthCm)} {t('cm')}</b>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">{t('materialsNote')}</p>
+      </section>
+
+      <section className="card">
+        <h3>{t('customize')}</h3>
+        <Stepper label={t('wrist')} value={b.wristCm} min={10} max={26} step={0.5} unit={t('cm')} onChange={(v) => setB({ wristCm: v })} />
+        <Seg value={b.lengthMode} onChange={(v) => setB({ lengthMode: v, wovenLengthCm: Math.round(target * 2) / 2 })} options={[{ v: 'auto', l: t('lengthAuto') }, { v: 'manual', l: t('lengthManual') }]} label={t('lengthLabel')} />
+        {b.lengthMode === 'manual' && <Stepper label={t('wovenLength')} value={b.wovenLengthCm} min={3} max={40} step={0.5} unit={t('cm')} onChange={(v) => setB({ wovenLengthCm: v })} />}
+        <label className="field-label">{t('threadThickness')}</label>
+        <Seg value={b.thread} onChange={(v) => setB({ thread: v })} options={[{ v: 'fine', l: t('fine') }, { v: 'standard', l: t('standard') }, { v: 'thick', l: t('thick') }]} />
+        <label className="field-label">{t('tension')}</label>
+        <Seg value={b.tension} onChange={(v) => setB({ tension: v })} options={[{ v: 'loose', l: t('loose') }, { v: 'normal', l: t('normal') }, { v: 'tight', l: t('tight') }]} />
+        <label className="field-label">{t('layout')}</label>
+        <Seg value={b.layout} onChange={(v) => setB({ layout: v })} options={[{ v: 'repeat', l: t('repeating') }, { v: 'single', l: t('singleMotif') }]} />
+        {b.layout === 'repeat' && <Stepper label={t('repeatGap')} value={b.repeatGap} min={0} max={12} onChange={(v) => setB({ repeatGap: v })} />}
+        <label className="field-label">{t('orientation')}</label>
+        <Seg value={b.orientation} onChange={(v) => setB({ orientation: v })} options={[{ v: 'horizontal', l: t('horizontal') }, { v: 'vertical', l: t('vertical') }]} />
+        <p className="muted small">{t('orientationNote', { n: b.orientation === 'horizontal' ? proj.motif.h : proj.motif.w })}</p>
+        <label className="field-label">{t('closure')}</label>
+        <Seg value={b.closure} onChange={(v) => setB({ closure: v })} options={[{ v: 'braids', l: t('closureBraids') }, { v: 'loop', l: t('closureLoop') }, { v: 'sliding', l: t('closureSliding') }]} />
+        <Toggle label={t('straightEdges')} hint={t('straightEdgesHint')} value={b.straightEdges} onChange={(v) => setB({ straightEdges: v })} />
+        <label className="field-label">{t('carryMode')}</label>
+        <Seg value={b.carry} onChange={(v) => setB({ carry: v })} options={[{ v: 'inside', l: t('carryInside') }, { v: 'float', l: t('carryFloat') }]} />
+        <p className="muted small">{b.carry === 'inside' ? t('carryInsideHint') : t('carryFloatHint')}</p>
+        {meas.maxFloat > 6 && b.carry === 'float' && <div className="notice warn small">{t('longFloats', { n: meas.maxFloat })}</div>}
+        <Toggle label={t('introduceWhenNeeded')} hint={t('introduceHint')} value={b.introduceWhenNeeded} onChange={(v) => setB({ introduceWhenNeeded: v })} />
+        <label className="field-label">{t('baseColor')}</label>
+        <div className="palette-bar">
+          {proj.motif.palette.map((h, i) => (
+            <button key={i} className={`pal-chip ${b.baseColor === i ? 'on' : ''}`} style={{ background: h }} aria-label={h} onClick={() => setB({ baseColor: i })} />
+          ))}
+        </div>
+        <p className="muted small">{t('baseColorHint')}</p>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h3>{t('patternGrid')}</h3>
+          <Btn small kind="ghost" icon="rows" onClick={() => setRowsOpen(!rowsOpen)}>{rowsOpen ? t('hideRows') : t('writtenRows')}</Btn>
+        </div>
+        <p className="muted small">{t('gridLegend')}</p>
+        <div className="pattern-scroll" dir="ltr"><CanvasView canvas={gridCanvas} alt={t('patternGrid')} /></div>
+        {rowsOpen && (
+          <ol className="row-list" dir="ltr">
+            {Array.from({ length: plan.rows }, (_, i) => (
+              <li key={i}><b>{n(i + 1)}</b> <code>{rowSummary(plan, i + 1, lang)}</code></li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section className="card">
+        <h3>{t('export')}</h3>
+        <div className="actions-grid">
+          <Btn icon="print" onClick={exportPdf} disabled={busy === 'pdf'} data-testid="export-pdf">{busy === 'pdf' ? t('working') : t('exportPdf')}</Btn>
+          <Btn icon="image" onClick={exportPatternPng}>{t('exportPatternPng')}</Btn>
+          <Btn icon="file" onClick={exportJson}>{t('exportJson')}</Btn>
+        </div>
+      </section>
+
+      <Sheet open={menu} onClose={() => setMenu(false)} title={proj.name}>
+        <div className="menu-list">
+          <Btn block icon="copy" onClick={async () => { const c = newProject(proj.name + ' ' + t('copySuffix'), structuredClone(proj.motif), {}, proj.bracelet); const s = await saveProject(c); setMenu(false); go(`project/${s.id}`); }}>{t('duplicate')}</Btn>
+          <Btn block icon="replay" onClick={() => { saveProject({ ...proj, status: 'design', progress: { knot: 0, done: false, seconds: 0, updatedAt: Date.now() } }, { thumb: false }); setMenu(false); }}>{t('resetProgress')}</Btn>
+          <label className="field-label">{t('rename')}</label>
+          <input className="name-input" defaultValue={proj.name} onBlur={(e) => e.target.value.trim() && saveProject({ ...proj, name: e.target.value.trim() }, { thumb: false })} />
+          <Btn block kind="danger" icon="trash" onClick={async () => { if (confirmDelete()) { await removeProject(proj.id); go('projects'); } }}>{t('delete')}</Btn>
+        </div>
+      </Sheet>
+
+      <CalibrationSheet open={calOpen} onClose={() => setCalOpen(false)} thread={b.thread} />
+    </div>
+  );
+
+  function confirmDelete() {
+    return window.confirm(t('confirmDelete'));
+  }
+}
+
+export function CalibrationSheet({ open, onClose, thread }: { open: boolean; onClose: () => void; thread: 'fine' | 'standard' | 'thick' }) {
+  const { t, n, settings, setSettings, toast } = useStore();
+  const cal = settings.calibration[thread];
+  const [s, setS] = useState({ rows: 20, lengthCm: +(20 * cal.rowH).toFixed(1), knotsWide: 8, widthCm: +(8 * cal.knotW).toFixed(1), knotsTied: 0, threadUsedCm: 0 });
+  return (
+    <Sheet open={open} onClose={onClose} title={t('calibrateTitle')}>
+      <p className="muted small">{t('calibrateIntro')}</p>
+      <div className="cal-now">
+        <span>{t('knotSize')}: <b dir="ltr">{n(cal.knotW * 10, 2)} × {n(cal.rowH * 10, 2)} mm</b></span>
+        <span>{t('threadPerKnot')}: <b dir="ltr">{n(cal.tiePerKnot, 2)} {t('cm')}</b></span>
+      </div>
+      <Stepper label={t('sampleRows')} value={s.rows} min={4} max={200} onChange={(v) => setS({ ...s, rows: v })} />
+      <Stepper label={t('sampleLength')} value={s.lengthCm} min={0.5} max={60} step={0.1} unit={t('cm')} onChange={(v) => setS({ ...s, lengthCm: v })} />
+      <Stepper label={t('sampleKnotsWide')} value={s.knotsWide} min={2} max={60} onChange={(v) => setS({ ...s, knotsWide: v })} />
+      <Stepper label={t('sampleWidth')} value={s.widthCm} min={0.3} max={20} step={0.1} unit={t('cm')} onChange={(v) => setS({ ...s, widthCm: v })} />
+      <Stepper label={t('sampleKnotsTied')} value={s.knotsTied} min={0} max={2000} step={10} onChange={(v) => setS({ ...s, knotsTied: v })} />
+      <Stepper label={t('sampleThreadUsed')} value={s.threadUsedCm} min={0} max={2000} step={5} unit={t('cm')} onChange={(v) => setS({ ...s, threadUsedCm: v })} />
+      <div className="row-gap">
+        <Btn kind="primary" onClick={() => { setSettings({ calibration: { ...settings.calibration, [thread]: calibrateFromSample(cal, s) } }); toast(t('calibrated')); onClose(); }}>{t('saveCalibration')}</Btn>
+        <Btn kind="ghost" onClick={async () => { const { DEFAULT_CALIBRATION } = await import('../core/compose'); setSettings({ calibration: { ...settings.calibration, [thread]: DEFAULT_CALIBRATION[thread] } }); onClose(); }}>{t('resetDefaults')}</Btn>
+      </div>
+    </Sheet>
+  );
+}
+
+export const _u = [Slider];

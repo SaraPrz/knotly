@@ -1,0 +1,159 @@
+// Node tests for the deterministic weaving engine. Run: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildPlan, validatePlan, rowRuns, simulateSide, gapBefore, gapAfter } from '../src/core/engine';
+import { composeBracelet, defaultBracelet, DEFAULT_CALIBRATION, motifToWeave, weaveToArt } from '../src/core/compose';
+import { measure } from '../src/core/calc';
+import { LIBRARY } from '../src/core/library';
+import * as ops from '../src/core/gridops';
+import type { WeaveGrid, Motif } from '../src/core/types';
+
+function rnd(seed: number) {
+  let s = seed;
+  return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+}
+function randomGrid(cols: number, rows: number, colors: number, seed: number): WeaveGrid {
+  const r = rnd(seed);
+  const cells = Array.from({ length: cols * rows }, () => Math.floor(r() * colors));
+  return { cols, rows, cells, palette: Array.from({ length: colors }, (_, i) => '#' + (i * 40).toString(16).padStart(2, '0').repeat(3)), bg: 0 };
+}
+
+test('half-hitch simulation matches textbook knot behaviour', () => {
+  assert.equal(simulateSide('left', 'F'), 'right'); // forward knot: knotting string moves right
+  assert.equal(simulateSide('right', 'B'), 'left');
+  assert.equal(simulateSide('left', 'FB'), 'left'); // forward-backward returns to the start side
+  assert.equal(simulateSide('right', 'BF'), 'right');
+  assert.throws(() => simulateSide('right', 'F'));
+  assert.throws(() => simulateSide('left', 'B'));
+});
+
+test('gap continuity across rows, straight and normal edges', () => {
+  for (const straight of [true, false])
+    for (const W of [2, 3, 4, 7, 12, 25]) {
+      let g = straight ? 1 : 0;
+      for (let row = 1; row <= 6; row++) {
+        const dir = row % 2 ? 'R' : 'L';
+        const cols = dir === 'R' ? [...Array(W)].map((_, i) => i + 1) : [...Array(W)].map((_, i) => W - i);
+        for (const c of cols) {
+          assert.equal(gapBefore(dir as any, c, W, straight), g, `W${W} row${row} col${c}`);
+          g = gapAfter(dir as any, c, W, straight);
+        }
+      }
+    }
+});
+
+test('random grids: every knot validates in all modes', () => {
+  let n = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const cols = 2 + (seed % 24);
+    const rows = 1 + ((seed * 7) % 40);
+    const colors = 1 + (seed % 6);
+    const g = randomGrid(cols, rows, colors, seed);
+    for (const straightEdges of [true, false])
+      for (const carry of ['inside', 'float'] as const)
+        for (const introduceWhenNeeded of [true, false]) {
+          const plan = buildPlan(g, { straightEdges, carry, introduceWhenNeeded, baseColor: 0 });
+          const issues = validatePlan(plan, g);
+          assert.deepEqual(issues, [], `seed ${seed} ${straightEdges} ${carry}`);
+          assert.equal(plan.knots.length, cols * rows);
+          n += plan.knots.length;
+        }
+  }
+  assert.ok(n > 10000);
+});
+
+test('straight edges: BF on left, FB on right, F/B inside, doubled at turns', () => {
+  const g = randomGrid(6, 4, 2, 3);
+  const plan = buildPlan(g, { straightEdges: true, carry: 'inside', introduceWhenNeeded: true, baseColor: 0 });
+  const row1 = plan.knots.slice(0, 6).map((k) => k.type).join(' ');
+  const row2 = plan.knots.slice(6, 12).map((k) => k.type).join(' ');
+  assert.equal(row1, 'BF F F F F FB');
+  assert.equal(row2, 'FB B B B B BF');
+  assert.equal(plan.knots[6].turn, true);
+  assert.equal(plan.knots[6].col, plan.knots[5].col);
+  assert.equal(plan.knots[12].type, 'BF');
+});
+
+test('normal alpha edges: all F right, all B left', () => {
+  const g = randomGrid(5, 2, 2, 9);
+  const plan = buildPlan(g, { straightEdges: false, carry: 'inside', introduceWhenNeeded: true, baseColor: 0 });
+  assert.equal(plan.knots.slice(0, 5).map((k) => k.type).join(''), 'FFFFF');
+  assert.equal(plan.knots.slice(5, 10).map((k) => k.type).join(''), 'BBBBB');
+});
+
+test('colour changes, first/last use and carried strings', () => {
+  const g: WeaveGrid = { cols: 4, rows: 3, palette: ['#fff', '#f00', '#00f'], bg: 0, cells: [0, 1, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0] };
+  const plan = buildPlan(g, { straightEdges: true, carry: 'inside', introduceWhenNeeded: true, baseColor: 0 });
+  const k = plan.knots;
+  assert.equal(k[1].firstUse, true);
+  assert.equal(k[1].colorChange, true);
+  assert.deepEqual(k[1].carried, [0]);
+  assert.equal(k[3].colorChange, true);
+  assert.deepEqual(k[3].carried.sort(), [1]);
+  // row 2 runs right-to-left: col 4,3,2,1 -> colours 0,2,0,0
+  assert.equal(k[5].col, 3);
+  assert.equal(k[5].color, 2);
+  assert.equal(k[5].firstUse && k[5].lastUse, true);
+  assert.equal(plan.colorChanges, 4);
+  const runs = rowRuns(plan, 1);
+  assert.deepEqual(runs.map((r) => `${r.type}${r.count}c${r.color}`), ['BF1c0', 'F2c1', 'FB1c0']);
+});
+
+test('float mode reports where idle strings come from', () => {
+  const g: WeaveGrid = { cols: 6, rows: 3, palette: ['#fff', '#000'], bg: 0, cells: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] };
+  const plan = buildPlan(g, { straightEdges: true, carry: 'float', introduceWhenNeeded: true, baseColor: 0 });
+  const last = plan.knots[plan.knots.length - 1];
+  assert.equal(last.color, 1);
+  assert.ok(last.float);
+  assert.equal(last.float!.fromGap, 1);
+  assert.equal(last.float!.gaps, last.gapBefore - 1);
+});
+
+test('orientation mapping round-trips', () => {
+  const m: Motif = { w: 5, h: 3, cells: [...Array(15)].map((_, i) => i % 4), palette: ['#000', '#111', '#222', '#333'], bg: 0 };
+  for (const o of ['horizontal', 'vertical'] as const) {
+    const wv = motifToWeave(m, o);
+    for (let r = 0; r < wv.rows; r++)
+      for (let c = 0; c < wv.cols; c++) {
+        const { x, y } = weaveToArt(r, c, m, o);
+        assert.equal(wv.cells[r * wv.cols + c], m.cells[y * m.w + x]);
+      }
+  }
+  const h = motifToWeave(m, 'horizontal');
+  assert.equal(h.cols, 3);
+  assert.equal(h.rows, 5);
+});
+
+test('library patterns compose, plan, validate and measure', () => {
+  for (const item of LIBRARY) {
+    const s = { ...defaultBracelet(), layout: item.layout, repeatGap: item.repeatGap, baseColor: item.motif.bg };
+    const cal = DEFAULT_CALIBRATION.standard;
+    const comp = composeBracelet(item.motif, s, cal);
+    const plan = buildPlan(comp.grid, { straightEdges: true, carry: 'inside', introduceWhenNeeded: true, baseColor: 0 });
+    assert.deepEqual(validatePlan(plan, comp.grid), [], item.id);
+    const m = measure(plan, s, cal);
+    assert.ok(m.widthCm > 0 && m.lengthCm > 10, item.id);
+    assert.ok(m.threads.every((t) => t.lengthCm > 0));
+    // the woven length should be close to the target
+    assert.ok(Math.abs(m.lengthCm - (16 + 1 - 2.5)) < 1 || comp.extended, item.id + ' length ' + m.lengthCm);
+  }
+});
+
+test('grid ops keep dimensions and content consistent', () => {
+  const m = LIBRARY.find((l) => l.id === 'cat')!.motif;
+  assert.deepEqual(ops.rotateCW(ops.rotateCCW(m)).cells, m.cells);
+  assert.deepEqual(ops.flipH(ops.flipH(m)).cells, m.cells);
+  const r = ops.rotateCW(m);
+  assert.equal(r.w, m.h);
+  const ins = ops.insertCol(m, 2, 2);
+  assert.equal(ins.w, m.w + 1);
+  for (let y = 0; y < m.h; y++) assert.equal(ins.cells[y * ins.w + 2], m.cells[y * m.w + 2]);
+  assert.deepEqual(ops.deleteCol(ins, 2).cells, m.cells);
+  const rep = ops.repeatMotif(m, 3, 2);
+  assert.equal(rep.w, m.w * 3 + 4);
+  const c = ops.centerMotif(ops.shift(ops.resize(m, 20, 13), 3, 0));
+  const b = ops.bounds(c)!;
+  assert.ok(Math.abs(b.x0 - (19 - b.x1)) <= 1);
+  const filled = ops.floodFill(ops.blank(5, 5), 0, 0, 1);
+  assert.ok(filled.cells.every((v) => v === 1));
+});

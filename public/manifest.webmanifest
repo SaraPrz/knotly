@@ -1,0 +1,24 @@
+{
+  "name": "Knotly — Friendship Bracelet Designer",
+  "short_name": "Knotly",
+  "description": "Turn any image into a weavable Flat Alpha friendship bracelet with step-by-step weaving instructions. Works offline.",
+  "id": "./",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6efe4",
+  "theme_color": "#c4623a",
+  "lang": "en",
+  "dir": "auto",
+  "categories": ["lifestyle", "productivity", "education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "New bracelet from image", "url": "./#/create", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "My projects", "url": "./#/projects", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

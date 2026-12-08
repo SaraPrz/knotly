@@ -1,0 +1,397 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useStore, go, newProject, derive } from './store';
+import { Btn, Header, Seg, Slider, Stepper, Toggle, CanvasView, Swatch, IconBtn, Sheet } from './components';
+import { Icon } from './icons';
+import * as ip from '../core/imageproc';
+import * as db from '../core/storage';
+import { analyzeDetail } from '../core/gridops';
+import { DEFAULT_CALIBRATION, composeBracelet, defaultBracelet, effectiveCal } from '../core/compose';
+import { buildPlan } from '../core/engine';
+import { renderBracelet } from '../core/render';
+import type { Motif, Orientation, SavedImage } from '../core/types';
+import { THREAD_COLORS } from '../core/color';
+
+const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif';
+
+export function Create() {
+  const { t, n, settings, saveProject, toast, draft, lang } = useStore();
+  const [src, setSrc] = useState<HTMLCanvasElement | null>(draft.current.src ?? null);
+  const [imgName, setImgName] = useState<string>(draft.current.imgName ?? '');
+  const [imageId, setImageId] = useState<string | undefined>(draft.current.imageId);
+  const [saved, setSaved] = useState<SavedImage[]>([]);
+  const [orientation, setOrientation] = useState<Orientation>(draft.current.orientation ?? 'horizontal');
+  const [strings, setStrings] = useState<number>(draft.current.strings ?? 14);
+  const [lenAuto, setLenAuto] = useState<boolean>(draft.current.lenAuto ?? true);
+  const [len, setLen] = useState<number>(draft.current.len ?? 24);
+  const [wrist, setWrist] = useState<number>(draft.current.wrist ?? 16);
+  const [layout, setLayout] = useState<'single' | 'repeat'>(draft.current.layout ?? 'repeat');
+  const cal = effectiveCal(settings.calibration.standard ?? DEFAULT_CALIBRATION.standard, 'normal');
+  const cellAspect = orientation === 'horizontal' ? cal.rowH / cal.knotW : cal.knotW / cal.rowH;
+  const [p, setP] = useState<ip.ConvertParams>(draft.current.params ?? ip.defaultParams(24, 14, cellAspect));
+  const [result, setResult] = useState<{ motif: Motif; framed: HTMLCanvasElement; bgRemovedPx: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [suggest, setSuggest] = useState<{ h: number; err: number }[] | null>(null);
+  const [advanced, setAdvanced] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    db.listImages().then((l) => setSaved(l.sort((a, b) => b.createdAt - a.createdAt)));
+  }, []);
+
+  // Keep draft between navigations.
+  useEffect(() => {
+    draft.current = { ...draft.current, src, imgName, imageId, orientation, strings, lenAuto, len, wrist, layout, params: p };
+  });
+
+  // art dimensions
+  const artH = orientation === 'horizontal' ? strings : 0;
+  const artW = orientation === 'vertical' ? strings : 0;
+  const dims = useMemo(() => {
+    if (!src) return { w: 24, h: strings };
+    const r = (p.frame.rotate % 180 + 180) % 180;
+    const A = r === 90 ? src.height / src.width : src.width / src.height;
+    if (orientation === 'horizontal') {
+      const auto = Math.round((A * artH) / cellAspect);
+      return { w: Math.max(4, Math.min(160, lenAuto ? auto : len)), h: artH };
+    }
+    const auto = Math.round((artW / A) * cellAspect);
+    return { w: artW, h: Math.max(4, Math.min(160, lenAuto ? auto : len)) };
+  }, [src, orientation, strings, lenAuto, len, cellAspect, p.frame.rotate, artH, artW]);
+
+  // Convert (debounced)
+  useEffect(() => {
+    if (!src) return;
+    setBusy(true);
+    const tm = setTimeout(() => {
+      try {
+        const r = ip.convert(src, { ...p, w: dims.w, h: dims.h, cellAspect });
+        setResult(r);
+      } catch (e) {
+        console.error(e);
+      }
+      setBusy(false);
+    }, 120);
+    return () => clearTimeout(tm);
+  }, [src, p, dims.w, dims.h, cellAspect]);
+
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const c = await ip.loadImage(f);
+      setSrc(c);
+      setImgName(f.name.replace(/\.[^.]+$/, ''));
+      setSuggest(null);
+      setP((q) => ({ ...q, frame: ip.defaultFrame() }));
+      // save to library of imported images
+      const thumbC = document.createElement('canvas');
+      const s = 96 / Math.max(c.width, c.height);
+      thumbC.width = Math.round(c.width * s);
+      thumbC.height = Math.round(c.height * s);
+      thumbC.getContext('2d')!.drawImage(c, 0, 0, thumbC.width, thumbC.height);
+      const img: SavedImage = { id: db.uid(), name: f.name, createdAt: Date.now(), blob: f, thumb: thumbC.toDataURL('image/png') };
+      await db.saveImage(img);
+      setImageId(img.id);
+      setSaved((l) => [img, ...l]);
+    } catch {
+      toast(t('imageError'));
+    }
+  };
+
+  const openSaved = async (img: SavedImage) => {
+    const c = await ip.loadImage(img.blob);
+    setSrc(c);
+    setImgName(img.name.replace(/\.[^.]+$/, ''));
+    setImageId(img.id);
+    setP((q) => ({ ...q, frame: ip.defaultFrame() }));
+  };
+
+  // composed preview from the same pipeline used by Generate
+  const bracelet = useMemo(() => ({ ...defaultBracelet(), orientation, wristCm: wrist, layout, baseColor: 0 }), [orientation, wrist, layout]);
+  const woven = useMemo(() => {
+    if (!result) return null;
+    try {
+      const comp = composeBracelet(result.motif, { ...bracelet, layout: 'single' }, cal);
+      // show only the motif region (plus a little margin)
+      const off = comp.motifOffsets[0];
+      const r0 = Math.max(0, off - 2), r1 = Math.min(comp.grid.rows, off + comp.motifRows + 2);
+      const grid = { ...comp.grid, rows: r1 - r0, cells: comp.grid.cells.slice(r0 * comp.grid.cols, r1 * comp.grid.cols) };
+      const plan = buildPlan(grid, { straightEdges: true, carry: 'inside', introduceWhenNeeded: true, baseColor: 0 });
+      return renderBracelet(grid, plan, { px: 10, aspect: cal.rowH / cal.knotW, view: 'front', shape: 'flat', closure: 'braids', ends: false, baseColor: grid.palette[0] });
+    } catch {
+      return null;
+    }
+  }, [result, bracelet, cal]);
+
+  const pixelCanvas = useMemo(() => {
+    if (!result) return null;
+    const m = result.motif;
+    const cw = 14 * (orientation === 'horizontal' ? cellAspect : 1);
+    const chh = 14 * (orientation === 'horizontal' ? 1 : 1 / cellAspect);
+    const c = document.createElement('canvas');
+    c.width = Math.round(m.w * cw);
+    c.height = Math.round(m.h * chh);
+    const ctx = c.getContext('2d')!;
+    for (let y = 0; y < m.h; y++)
+      for (let x = 0; x < m.w; x++) {
+        ctx.fillStyle = m.palette[m.cells[y * m.w + x]];
+        ctx.fillRect(Math.floor(x * cw), Math.floor(y * chh), Math.ceil(cw), Math.ceil(chh));
+      }
+    ctx.strokeStyle = 'rgba(0,0,0,.12)';
+    for (let x = 0; x <= m.w; x++) { ctx.beginPath(); ctx.moveTo(x * cw, 0); ctx.lineTo(x * cw, c.height); ctx.stroke(); }
+    for (let y = 0; y <= m.h; y++) { ctx.beginPath(); ctx.moveTo(0, y * chh); ctx.lineTo(c.width, y * chh); ctx.stroke(); }
+    return c;
+  }, [result, orientation, cellAspect]);
+
+  const detail = result ? analyzeDetail(result.motif, orientation) : null;
+
+  const runSuggest = () => {
+    if (!src) return;
+    const cands = [8, 10, 12, 14, 16, 18, 20, 24];
+    const out: { h: number; err: number }[] = [];
+    for (const s of cands) {
+      const r = (p.frame.rotate % 180 + 180) % 180;
+      const A = r === 90 ? src.height / src.width : src.width / src.height;
+      const w = orientation === 'horizontal' ? Math.max(4, Math.round((A * s) / cellAspect)) : s;
+      const h = orientation === 'horizontal' ? s : Math.max(4, Math.round((s / A) * cellAspect));
+      out.push({ h: s, err: ip.reconstructionError(src, { ...p, w, h, cellAspect }) });
+    }
+    setSuggest(out);
+  };
+  const bestSuggest = useMemo(() => {
+    if (!suggest) return null;
+    const min = Math.min(...suggest.map((s) => s.err));
+    const max = Math.max(...suggest.map((s) => s.err));
+    // smallest width within 25% of the achievable quality range from the best
+    const ok = suggest.filter((s) => s.err <= min + (max - min) * 0.25);
+    return ok.length ? ok[0].h : null;
+  }, [suggest]);
+
+  const generate = async (toEditor = false) => {
+    if (!result) return;
+    const name = imgName || t('untitled');
+    const proj = newProject(name, result.motif, { imageId }, { orientation, wristCm: wrist, layout, repeatGap: layout === 'repeat' ? 2 : 0, baseColor: result.motif.bg });
+    const savedP = await saveProject(proj);
+    toast(t('generated'));
+    go(toEditor ? `edit/${savedP.id}` : `project/${savedP.id}`);
+  };
+
+  const set = (patch: Partial<ip.ConvertParams>) => setP((q) => ({ ...q, ...patch }));
+  const setFrame = (patch: Partial<ip.Frame>) => setP((q) => ({ ...q, frame: { ...q.frame, ...patch } }));
+
+  if (!src) {
+    return (
+      <div className="page">
+        <Header title={t('createTitle')} back="" />
+        <section className="card hero-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
+          <div className="drop-art" aria-hidden="true"><Icon name="image" size={40} /></div>
+          <h2>{t('uploadTitle')}</h2>
+          <p className="muted">{t('uploadHint')}</p>
+          <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => onFile(e.target.files?.[0])} data-testid="file-input" />
+          <Btn kind="primary" icon="upload" onClick={() => fileRef.current?.click()}>{t('chooseImage')}</Btn>
+          <div className="row-gap">
+            <Btn kind="ghost" icon="pencil" onClick={async () => {
+              const { blank } = await import('../core/gridops');
+              const pr = await saveProject(newProject(t('untitled'), blank(28, 12, ['#f3ead8', '#c4452f'])));
+              go(`edit/${pr.id}`);
+            }}>{t('startBlank')}</Btn>
+            <Btn kind="ghost" icon="library" onClick={() => go('library')}>{t('fromLibrary')}</Btn>
+          </div>
+        </section>
+        {saved.length > 0 && (
+          <section>
+            <h3 className="section-title">{t('savedImages')}</h3>
+            <div className="thumbs">
+              {saved.map((s) => (
+                <div key={s.id} className="thumb-item">
+                  <button className="thumb" onClick={() => openSaved(s)} aria-label={s.name}><img src={s.thumb} alt={s.name} /></button>
+                  <button className="thumb-x" aria-label={t('delete')} onClick={async () => { await db.deleteImage(s.id); setSaved((l) => l.filter((x) => x.id !== s.id)); }}><Icon name="close" size={14} /></button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  const m = result?.motif;
+  return (
+    <div className="page create">
+      <Header
+        title={t('createTitle')}
+        back={() => { setSrc(null); setResult(null); }}
+        right={<IconBtn icon="image" label={t('changeImage')} onClick={() => fileRef.current?.click()} />}
+      />
+      <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => onFile(e.target.files?.[0])} data-testid="file-input" />
+
+      <section className="compare" aria-busy={busy}>
+        <figure>
+          <figcaption>{t('original')}</figcaption>
+          <FrameEditor src={src} frame={p.frame} onFrame={setFrame} dims={dims} cellAspect={cellAspect} />
+        </figure>
+        <figure>
+          <figcaption>{t('pixelPattern')} · {n(dims.w)}×{n(dims.h)}</figcaption>
+          <div className="pix-stage" dir="ltr"><CanvasView canvas={pixelCanvas} alt={t('pixelPattern')} /></div>
+        </figure>
+        <figure>
+          <figcaption>{t('wovenPreview')}</figcaption>
+          <div className="pix-stage woven" dir="ltr"><CanvasView canvas={woven} alt={t('wovenPreview')} /></div>
+        </figure>
+      </section>
+
+      <div className="frame-tools">
+        <IconBtn icon="rotate" label={t('rotate90')} onClick={() => setFrame({ rotate: (p.frame.rotate + 90) % 360 })} />
+        <IconBtn icon="flipH" label={t('mirror')} active={p.frame.flipH} onClick={() => setFrame({ flipH: !p.frame.flipH })} />
+        <IconBtn icon="zoomOut" label={t('zoomOut')} onClick={() => setFrame({ zoom: Math.max(0.3, p.frame.zoom / 1.15) })} />
+        <IconBtn icon="zoomIn" label={t('zoomIn')} onClick={() => setFrame({ zoom: Math.min(6, p.frame.zoom * 1.15) })} />
+        <IconBtn icon="center" label={t('resetFrame')} onClick={() => setFrame(ip.defaultFrame())} />
+      </div>
+      <Slider label={t('fineRotate')} value={p.frame.rotate} min={0} max={359} onChange={(v) => setFrame({ rotate: v })} unit="°" />
+
+      {detail && detail.level !== 'ok' && (
+        <div className={`notice ${detail.level === 'too-detailed' ? 'warn' : ''}`} role="status">
+          <Icon name="alert" />
+          <div>
+            <b>{detail.level === 'too-detailed' ? t('tooDetailed') : t('busyDesign')}</b>
+            <p>{t('detailExplain', { iso: detail.isolated, ch: Math.round(detail.changesPerRow * 10) / 10 })}</p>
+            <Btn small icon="wand" onClick={runSuggest}>{t('suggestSize')}</Btn>
+          </div>
+        </div>
+      )}
+
+      <section className="card">
+        <h3>{t('braceletBasics')}</h3>
+        <Seg value={orientation} onChange={(v) => { setOrientation(v); }} options={[{ v: 'horizontal', l: t('horizontal') }, { v: 'vertical', l: t('vertical') }]} label={t('orientation')} />
+        <p className="muted small">{orientation === 'horizontal' ? t('orientHHint') : t('orientVHint')}</p>
+        <Stepper label={t('baseStrings')} value={strings} min={4} max={40} onChange={(v) => { setStrings(v); setSuggest(null); }} />
+        <div className="muted small">{t('approxWidth', { w: Math.round(strings * cal.knotW * 10) / 10 })}</div>
+        {suggest && (
+          <div className="chips" role="list">
+            {suggest.map((s) => (
+              <button key={s.h} role="listitem" className={`chip ${s.h === strings ? 'on' : ''} ${s.h === bestSuggest ? 'best' : ''}`} onClick={() => setStrings(s.h)}>
+                {n(s.h)} {s.h === bestSuggest ? '★' : ''}
+                <small>{n(Math.max(0, 100 - s.err * 400))}%</small>
+              </button>
+            ))}
+          </div>
+        )}
+        {!suggest && <Btn small kind="ghost" icon="wand" onClick={runSuggest}>{t('suggestSize')}</Btn>}
+        <Toggle label={t('autoLength')} value={lenAuto} onChange={setLenAuto} hint={t('autoLengthHint')} />
+        {!lenAuto && <Stepper label={t('motifLength')} value={len} min={4} max={160} onChange={setLen} />}
+        <Stepper label={t('colorsCount')} value={p.colors} min={2} max={8} onChange={(v) => set({ colors: v, threshold: v === 2 ? p.threshold : null })} />
+        <Stepper label={t('wrist')} value={wrist} min={10} max={26} step={0.5} unit={t('cm')} onChange={setWrist} />
+        <Seg value={layout} onChange={setLayout} options={[{ v: 'repeat', l: t('repeating') }, { v: 'single', l: t('singleMotif') }]} label={t('layout')} />
+      </section>
+
+      <section className="card">
+        <h3>{t('imageAdjust')}</h3>
+        <Slider label={t('brightness')} value={p.brightness} min={-100} max={100} onChange={(v) => set({ brightness: v })} />
+        <Slider label={t('contrast')} value={p.contrast} min={-100} max={100} onChange={(v) => set({ contrast: v })} />
+        <Slider label={t('saturation')} value={p.saturation} min={-100} max={100} onChange={(v) => set({ saturation: v })} />
+        <Slider label={t('detail')} value={p.detail} min={0} max={100} onChange={(v) => set({ detail: v })} />
+        <Seg value={p.bgMode} onChange={(v) => set({ bgMode: v })} options={[{ v: 'auto', l: t('bgRemove') }, { v: 'none', l: t('bgKeep') }]} label={t('background')} />
+        {p.bgMode === 'auto' && <Slider label={t('bgTolerance')} value={p.bgTolerance} min={0} max={100} onChange={(v) => set({ bgTolerance: v })} />}
+        {result && p.bgMode === 'auto' && result.bgRemovedPx === 0 && <p className="muted small">{t('bgNotFound')}</p>}
+        <div className="color-row">
+          <span>{t('bgColor')}</span>
+          <div className="mini-pal">
+            {['#f3ead8', '#ffffff', '#111111', '#1f3f7a', '#f7c6cf', '#bfe0f2', '#a7b8a0'].map((h) => (
+              <button key={h} className={`pal-btn ${p.bgColor === h ? 'on' : ''}`} style={{ background: h }} aria-label={h} onClick={() => set({ bgColor: h })} />
+            ))}
+            <label className="pal-btn custom" aria-label={t('custom')}><input type="color" value={p.bgColor} onChange={(e) => set({ bgColor: e.target.value })} /></label>
+          </div>
+        </div>
+        <button className="disclosure" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+          <Icon name={advanced ? 'up' : 'down'} size={18} /> {t('advanced')}
+        </button>
+        {advanced && (
+          <div className="adv">
+            <Seg value={p.sampling} onChange={(v) => set({ sampling: v })} options={[{ v: 'sharp', l: t('samplingSharp') }, { v: 'smooth', l: t('samplingSmooth') }]} label={t('sampling')} />
+            <Toggle label={t('thresholdMode')} hint={t('thresholdHint')} value={p.threshold !== null} onChange={(v) => set({ threshold: v ? 128 : null, colors: v ? 2 : Math.max(3, p.colors) })} />
+            {p.threshold !== null && <Slider label={t('threshold')} value={p.threshold} min={10} max={245} onChange={(v) => set({ threshold: v })} />}
+            {p.threshold !== null && <Toggle label={t('invert')} value={p.invert} onChange={(v) => set({ invert: v })} />}
+            <Stepper label={t('cleanup')} value={p.despeckle} min={0} max={3} onChange={(v) => set({ despeckle: v })} />
+            <Toggle label={t('outline')} value={!!p.outline} onChange={(v) => set({ outline: v ? '#2b2220' : null })} />
+            <Toggle label={t('snapThreads')} hint={t('snapThreadsHint')} value={p.snapThreads} onChange={(v) => set({ snapThreads: v })} />
+            <Btn small kind="ghost" icon="sparkle" onClick={() => set({ seed: p.seed + 1 })}>{t('reshuffle')}</Btn>
+          </div>
+        )}
+      </section>
+
+      {m && (
+        <section className="card">
+          <h3>{t('palette')}</h3>
+          <div className="pal-list">
+            {m.palette.map((h, i) => (
+              <span key={i} className="pal-item"><Swatch hex={h} /> {i === m.bg ? t('background') : String.fromCharCode(65 + i)}</span>
+            ))}
+          </div>
+          <p className="muted small">{t('paletteHint')}</p>
+        </section>
+      )}
+
+      <div className="sticky-actions">
+        <Btn kind="ghost" icon="pencil" onClick={() => generate(true)} disabled={!result}>{t('editFirst')}</Btn>
+        <Btn kind="primary" icon="sparkle" onClick={() => generate(false)} disabled={!result} data-testid="generate">{t('generate')}</Btn>
+      </div>
+    </div>
+  );
+}
+
+/** Interactive crop/pan/zoom of the source image into the knot frame. */
+function FrameEditor({ src, frame, onFrame, dims, cellAspect }: { src: HTMLCanvasElement; frame: ip.Frame; onFrame: (f: Partial<ip.Frame>) => void; dims: { w: number; h: number }; cellAspect: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const start = useRef<{ frame: ip.Frame; dist: number; cx: number; cy: number } | null>(null);
+  const physAspect = (dims.w * cellAspect) / dims.h;
+  const outW = 360;
+  const outH = Math.max(40, Math.round(outW / physAspect));
+  const canvas = useMemo(() => ip.drawFramed(src, frame, outW, outH, 1), [src, frame, outH]);
+
+  const onDown = (e: React.PointerEvent) => {
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    snap();
+  };
+  const snap = () => {
+    const arr = [...pts.current.values()];
+    const cx = arr.reduce((a, p) => a + p.x, 0) / arr.length;
+    const cy = arr.reduce((a, p) => a + p.y, 0) / arr.length;
+    const dist = arr.length > 1 ? Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) : 0;
+    start.current = { frame: { ...frame }, dist, cx, cy };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (!pts.current.has(e.pointerId) || !start.current || !ref.current) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const arr = [...pts.current.values()];
+    const rect = ref.current.getBoundingClientRect();
+    const cx = arr.reduce((a, p) => a + p.x, 0) / arr.length;
+    const cy = arr.reduce((a, p) => a + p.y, 0) / arr.length;
+    const s = start.current;
+    const patch: Partial<ip.Frame> = {
+      panX: s.frame.panX + (cx - s.cx) / rect.width,
+      panY: s.frame.panY + (cy - s.cy) / rect.height,
+    };
+    if (arr.length > 1 && s.dist > 0) {
+      const d = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
+      patch.zoom = Math.max(0.3, Math.min(6, s.frame.zoom * (d / s.dist)));
+    }
+    onFrame(patch);
+  };
+  const onUp = (e: React.PointerEvent) => {
+    pts.current.delete(e.pointerId);
+    if (pts.current.size) snap();
+    else start.current = null;
+  };
+  const onWheel = (e: React.WheelEvent) => {
+    onFrame({ zoom: Math.max(0.3, Math.min(6, frame.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))) });
+  };
+  return (
+    <div ref={ref} className="frame-stage checker" dir="ltr" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} style={{ touchAction: 'none' }}>
+      <CanvasView canvas={canvas} alt="" />
+    </div>
+  );
+}
+
+export { THREAD_COLORS };
+export const _unused = (x: any) => [Sheet, x];

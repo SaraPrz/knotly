@@ -1,0 +1,69 @@
+# Knotly — Friendship Bracelet Designer & Generator
+
+Offline-first PWA: import an image → convert to a Flat Alpha pattern → edit → customise the bracelet → get the thread list, printable PDF and a knot-by-knot weaving assistant. English + Persian (فارسی, RTL).
+
+## Run it right now (no build needed)
+
+The `dist/` folder is a ready-built app. Serve it over HTTP (service workers do not run from `file://`):
+
+```bash
+cd knotly
+node scripts/serve.mjs dist 5173      # or: npx serve dist   /   python3 -m http.server -d dist 5173
+```
+
+Open http://localhost:5173. On Android, deploy `dist/` to any HTTPS static host (GitHub Pages, Netlify, Cloudflare Pages…), open it in Chrome and choose **Install app / Add to Home screen**. After the first load it works fully offline.
+
+## Build from source
+
+```bash
+npm install
+npm test          # engine tests (node:test), validates >10,000 knots across modes
+npm run typecheck # strict type check of src/core
+npm run build     # -> dist/ (bundle, index.html, versioned sw.js precache)
+npm run serve
+```
+
+Requires Node 18+. Bumping `version` in `package.json` changes the service-worker cache name; installed apps show an "update ready" bar.
+
+## Architecture
+
+```
+src/core/        framework-free TypeScript (reusable in an Android/Capacitor shell)
+  types.ts       data model shared by everything
+  imageproc.ts   framing (crop/rotate/zoom/pan), brightness/contrast/saturation, border-flood
+                 background removal, unsharp mask, k-means++ in OKLab, saliency-weighted
+                 per-knot sampling, threshold mode, despeckle, outline, thread-colour snapping
+  compose.ts     motif (art space) -> full weaving grid (orientation, centred / repeating, length)
+  engine.ts      deterministic Flat Alpha engine + independent validator
+  calc.ts        dimensions, thread lengths, difficulty, time, sample calibration
+  instructions.ts one-physical-action-at-a-time steps (EN/FA), row summaries
+  render.ts      procedural knot renderer (front/back, flat/wrist, braided ends, closures)
+  exports.ts     PNG pattern sheet, A4 PDF (pdf-lib, pages rasterised so Persian renders), JSON
+  gridops.ts     editor operations;  storage.ts IndexedDB;  library.ts built-in patterns
+src/ui/          React UI (home, create, editor, project, weaving assistant, library, settings)
+src/learn/       learning centre lessons + SVG/animated diagrams
+```
+
+### Weaving model (engine.ts)
+
+* Base strings hang straight; base string 1 is the leftmost as you face the work. Row 1 is at the top.
+* Odd rows travel → with forward knots (F), even rows ← with backward knots (B). Every knot is tied by the leading string of that pixel's colour, so the colour shows.
+* Straight edges (Flat Alpha): BF on the leftmost and FB on the rightmost base string; at every row turn the edge knot is tied twice in a row on the same base string.
+* The engine tracks the gap each leading string sits in and simulates each half-hitch (a forward half-hitch needs the string on the left and leaves it on the right; backward is the mirror). The validator re-derives all rules independently: W knots per row, each base string once, correct direction and knot type, colour = pixel, physical continuity, turns.
+* Inactive strings: **carry inside** (held with the base string, enclosed by each knot; clean back) or **float behind** (hang at the back, brought across when needed; float lengths reported).
+
+## Android APK later
+
+`src/core` has no DOM-framework dependency. Two straightforward paths:
+1. **Trusted Web Activity** (Bubblewrap / PWABuilder) wrapping the hosted PWA.
+2. **Capacitor**: `npm i @capacitor/core @capacitor/cli @capacitor/android`, `npx cap init Knotly app.knotly --web-dir=dist`, `npx cap add android`, `npm run build && npx cap sync && npx cap open android`.
+
+## What is verified vs. not
+
+Verified automatically: engine rules on 60 random grids × 8 modes and all built-in patterns; image pipeline on 5 images (JPEG, transparent PNG, WebP, text PNG, high-detail PNG) × 2 orientations × 4 widths × 4 colour counts (160 cases); renderer pixels match the pattern colour of every knot; back view mirrors; project save/restore of weaving progress; editor; PDF/PNG/JSON export and JSON import; Persian RTL layout with LTR grids/diagrams; offline reload + offline image conversion after service-worker install; dark theme.
+
+**Not physically tested:** no bracelet has been woven from these instructions. Knot sizes (0.30 × 0.25 cm for 6-strand floss), thread consumption (≈0.9 cm per knot) and times are estimates — calibrate after a sample. Mechanics follow BraceletBook's alpha and straight-edges tutorials; the colour-switch method shown is the carry-inside ("clean back") variant, not the "Flat Alpha 2.0" sandwich switch. Voice instructions depend on the device having a Persian/English TTS voice. Installation was checked via manifest + service worker in desktop Chrome, not on a physical Android phone.
+
+## Publish on GitHub Pages
+
+The repo includes `.github/workflows/pages.yml`. After pushing to `main`, open **Settings → Pages** in the repository and set **Source: GitHub Actions**. Every push runs the tests, builds the app and publishes it at `https://<user>.github.io/<repo>/`. That HTTPS address can be installed as an app from Chrome on Android.
